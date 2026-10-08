@@ -252,3 +252,9 @@ jargon), so these are the only behaviors worth knowing in advance:
   and `coopclose` will refuse to run rather than guess — you'll need to add a
   `settlement_pkscript` (hex-encoded scriptPubKey) to each peer entry in every
   member's config file before closing such a cluster.
+- **Migration note (v0.1.18+): upgrade every member together, not one at a time.**
+  This version changes what every member cryptographically signs when a checkpoint
+  finalizes. If even one member of your hyperedge is still on an older version, it
+  will never be able to agree on a signed checkpoint with members on this version —
+  any round it's drawn into will simply stall (safely; no funds are ever at risk)
+  until it also upgrades. Update everyone in the group to v0.1.18+ at the same time.
