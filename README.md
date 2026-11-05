@@ -234,8 +234,11 @@ jargon), so these are the only behaviors worth knowing in advance:
 ## Safety notes
 
 - **Signet only, experimental.** Free test coins. Do not use mainnet BTC.
-- Funds are safe as long as **more than two-thirds** of members are honest (standard
-  threshold assumption). A single honest node can always recover its own money.
+- The design goal is that funds are safe as long as **more than two-thirds** of members
+  are honest (standard threshold assumption), and that a single honest node can recover
+  its own money. **This is not yet a guarantee of the shipped software:** the project's
+  own security review still lists unresolved Critical/High findings, so treat every
+  version as experimental.
 - Run with `-enforce` for real use so your node defends itself automatically.
 - Keep your `nodeX.key` file private — it is your identity in the group.
 - `bootstrap -discover` proves you're connecting to whoever holds a given
@@ -258,3 +261,22 @@ jargon), so these are the only behaviors worth knowing in advance:
   will never be able to agree on a signed checkpoint with members on this version —
   any round it's drawn into will simply stall (safely; no funds are ever at risk)
   until it also upgrades. Update everyone in the group to v0.1.18+ at the same time.
+- **Migration note (v0.1.19+): upgrade every member together again.** This release
+  changes revocation-committee sizing, checkpoint content limits and signing/lock
+  rules, in addition to hardening persistence. Update every member of a hyperedge to
+  v0.1.19 at the same time; a member left behind can stall rounds it is drawn into.
+- **Plaintext secrets on disk (v0.1.19+).** Per-checkpoint revocation shares are saved
+  unencrypted in `*.revshares.json` (mode 0600), and unreadable ones are kept as
+  `.corrupt` copies that are never deleted automatically. Protect the node's state
+  directory like you protect `nodeX.key`. Encrypting these files is not part of this
+  release.
+- **Resync obligation is persistent (v0.1.19+).** If a node refuses a checkpoint it
+  cannot reproduce, it records that durably and will not transact until verified sync
+  has adopted it. If it restarts while that is unresolved (or while its state file
+  could not be written), it stays blocked until the group produces a live checkpoint,
+  so the rest of the group must be online. There is deliberately no command to
+  override it. Do not delete the `<state>.nrs-clean` / `.nrs-dirty` marker files next
+  to the state file. State files carrying this obligation use schema version 3 and
+  cannot be read by older binaries. The durability design assumes the file system
+  honours rename and directory fsync and has only been tested with simulated
+  failures, not real power loss.
