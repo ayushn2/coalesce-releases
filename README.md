@@ -20,7 +20,7 @@ only if no such directory exists does it fall back to `~/.local/bin` and
 print the one-line PATH addition. Pick the location yourself with
 `COALESCE_INSTALL_DIR=<dir>`.
 
-Windows users: download the `.exe` asset directly from the [Releases](https://github.com/ayushn2/coalesce-releases/releases) page.
+Windows: v0.1.20 and later publish no Windows binary, because the node lock needs `flock`. Use WSL2 with the Linux install above. The last Windows `.exe` is in v0.1.19 on the [Releases](https://github.com/ayushn2/coalesce-releases/releases) page; don't mix it with v0.1.20 members.
 
 macOS/Linux users can instead install via Homebrew:
 
@@ -157,6 +157,8 @@ node, check the firewall before anything else.
    your node reports your final payout once it confirms. The cluster is then
    permanently closed — `bal` shows the final on-chain payouts, further
    sends/closes are refused, and this survives restarts.
+   If the other members won't co-sign, `forceclose confirm` exits on your own
+   (v0.1.20+; see the command reference).
 
 ### Other ways to form a cluster
 
@@ -191,7 +193,18 @@ jargon), so these are the only behaviors worth knowing in advance:
   cooperative close, it reports the final settled payouts itself and `bal`
   shows those. If it finds a spend it can't recognize, it prints a WARNING
   and refuses `send`/`propose`/`coopclose` until that's resolved, rather
-  than risk acting on stale balances.
+  than risk acting on stale balances. Since v0.1.20 this also happens while
+  running: any non-cooperative spend of the funding output (for example
+  another member's `forceclose`) freezes the node.
+- **One process per node (v0.1.20+).** A second `run`, or another command
+  that writes the same node's files, exits with a lock error while the node
+  is running. Stop the running node first.
+- **`-enforce` runs on exactly one hyperedge (v0.1.20+).** A config listing
+  more than one hyperedge is refused with `-enforce`, and by `fund`/`dfund`.
+  Hyperedge names must be 1–64 characters from `A–Z a–z 0–9 _ -`.
+- **Quorum must be a supermajority (v0.1.20+).** `bootstrap` and `assemble`
+  refuse a `-quorum` that is not more than two-thirds of the members (for
+  example 2-of-3). The default is always valid.
 
 ## Command reference
 
@@ -216,8 +229,9 @@ jargon), so these are the only behaviors worth knowing in advance:
 | `send <peer> <sats>` | Pay another member. Over-balance sends are refused upfront with exact committed/pending/available figures. |
 | `propose` | Finalize a checkpoint (locks in payments) — usually automatic, see above |
 | `bal` | Show balances. On a closed cluster, shows the final payouts paid by the close transaction instead. |
-| `coopclose [fee]` | Cooperatively close — pays each member out to their chosen settlement address, printing the full settlement before broadcasting. Refuses on an already-closed cluster. |
-| `cond <connector> <destHE> <receiver> <sats> <timeout>` | Multi-hop payment across hyperedges |
+| `coopclose [fee]` | Cooperatively close — pays each member out to their chosen settlement address, printing the full settlement before broadcasting. Refuses on an already-closed cluster. Since v0.1.20 a member refuses to co-sign a close whose fee exceeds `max(1000 sat, min(500 sat/vB × size, funding/20))`. |
+| `forceclose confirm` | **Unilateral exit (v0.1.20+)** when the others won't cooperate. Needs a funded cluster run with `-enforce`. Syncs once, freezes this node, broadcasts your latest signed commitment (adding a fee bump from your wallet if one is attached), and claims your balance after the dispute delay. The other members are paid immediately and you pay the fees. Irreversible once broadcast. It resumes after a restart. Typing `forceclose` alone only prints this warning. |
+| `cond <connector> <destHE> <receiver> <sats> <timeout>` | Pay someone in another hyperedge through one connector. Since v0.1.20, routes longer than one hop are refused, and a node will not act as an intermediate connector. |
 | `watch <heID> <txid> <vout>` | Watch a funding output on-chain |
 | `quit` | Shut down (Ctrl-C also works) |
 
@@ -280,3 +294,22 @@ jargon), so these are the only behaviors worth knowing in advance:
   cannot be read by older binaries. The durability design assumes the file system
   honours rename and directory fsync and has only been tested with simulated
   failures, not real power loss.
+- **Migration note (v0.1.20+): upgrade every member together, and do not downgrade.**
+  This release changes protocol validation rules every member must agree on
+  (cross-hyperedge proof binding, zero-`H_rev` rejection, conditional-payment field
+  rules). Update every member of a hyperedge to v0.1.20 at the same time. Once
+  v0.1.20 has run, do not go back to v0.1.19: it would silently drop the record of
+  consumed cross-hyperedge proofs and ignore the new sender-tip and force-close files.
+  A hyperedge that already settled cross-hyperedge payments comes up fenced for
+  cross-hyperedge settlement after the upgrade; payments inside the hyperedge are not
+  affected.
+- **More plaintext secrets on disk (v0.1.20+).** `*.sendertip.json` holds the
+  sender's chain secret unencrypted (mode 0600). Protect it like `*.revshares.json`.
+- **Connectors can't self-protect (v0.1.20+).** `-enforce` covers exactly one
+  hyperedge, so a node that connects two hyperedges cannot run `-enforce`.
+- **`forceclose` is new (v0.1.20+).** It has been tested against a simulated Bitcoin
+  node only, and pays basic fees with no package-relay (TRUC) support. Prefer
+  `coopclose` whenever the group cooperates.
+- **Windows (v0.1.20+):** no Windows binary is published from this release. The node
+  lock needs `flock`, which Windows does not provide. Use macOS or Linux (including
+  WSL2).

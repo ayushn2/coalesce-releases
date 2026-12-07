@@ -49,7 +49,7 @@ esac
 
 case "$os" in
   darwin|linux) ;;
-  *) echo "Unsupported OS: $os (Windows users: download the .exe asset manually from https://github.com/${RELEASES_REPO}/releases)" >&2; exit 1 ;;
+  *) echo "Unsupported OS: $os (Windows: use WSL2 and run this installer inside it; v0.1.20+ publishes no native Windows binary)" >&2; exit 1 ;;
 esac
 
 asset="${BIN_NAME}-${os}-${arch}"
