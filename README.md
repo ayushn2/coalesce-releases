@@ -186,8 +186,8 @@ jargon), so these are the only behaviors worth knowing in advance:
   10 minutes if confirmation is slow.
 - **Nothing runs on placeholder numbers.** Before funding completes,
   `send`/`propose`/`coopclose` refuse; over-balance sends are refused with
-  exact figures; payments show as "unconfirmed (pending checkpoint)" until a
-  checkpoint locks them in; a proposer can never confirm anything by itself.
+  exact figures; payments show as pending until a checkpoint confirms them (see `txs`,
+  `balances`); a proposer can never confirm anything by itself.
 - **Startup always re-checks whether the cluster is still open on-chain** —
   even if you were offline when it closed. If it finds a recognized
   cooperative close, it reports the final settled payouts itself and `bal`
@@ -227,12 +227,14 @@ jargon), so these are the only behaviors worth knowing in advance:
 | `attach-wallet <name>` | Wire up a bitcoind wallet for `dfund`, live, if the node wasn't started with `-wallet`. No restart needed. |
 | `dfund <amountSat> [fee] [address]` | Commit YOUR OWN contribution (any amount, in sat) from your own wallet; optionally choose your close payout destination. Auto-restarts once your deposit confirms. |
 | `send <peer> <sats>` | Pay another member. Over-balance sends are refused upfront with exact committed/pending/available figures. |
-| `propose` | Finalize a checkpoint (locks in payments) — usually automatic, see above |
-| `bal` | Show balances. On a closed cluster, shows the final payouts paid by the close transaction instead. |
+| `propose` | Confirm pending payments now with a checkpoint. Usually not needed: a checkpoint happens automatically once enough payments are pending (2 × members, at least 4). |
+| `bal` | Show every member's **confirmed** balance. Pending payments don't change these numbers (like unconfirmed Bitcoin transactions); since v0.1.21 a line underneath says how many are pending. On a closed cluster, shows the final payouts paid by the close transaction instead. |
+| `balances` | **(v0.1.21+)** Your own balances from this node's view, like `bitcoin-cli getbalances`: confirmed, pending incoming, pending outgoing, available to send now, after pending confirm, and progress toward automatic confirmation. Shows `unavailable` with the reason when the cluster can't send or confirm right now. |
+| `txs` | **(v0.1.21+)** Payments this node knows about, like `bitcoin-cli listtransactions`: time, direction, counterparty, amount, status (`pending` / `confirmed` / `expired (conditional)`). Confirmed history covers the time since the node started. |
 | `coopclose [fee]` | Cooperatively close — pays each member out to their chosen settlement address, printing the full settlement before broadcasting. Refuses on an already-closed cluster. Since v0.1.20 a member refuses to co-sign a close whose fee exceeds `max(1000 sat, min(500 sat/vB × size, funding/20))`. |
 | `forceclose confirm` | **Unilateral exit (v0.1.20+)** when the others won't cooperate. Needs a funded cluster run with `-enforce`. Syncs once, freezes this node, broadcasts your latest signed commitment (adding a fee bump from your wallet if one is attached), and claims your balance after the dispute delay. The other members are paid immediately and you pay the fees. Irreversible once broadcast. It resumes after a restart. Typing `forceclose` alone only prints this warning. |
-| `cond <connector> <destHE> <receiver> <sats> <timeout>` | Pay someone in another hyperedge through one connector. Since v0.1.20, routes longer than one hop are refused, and a node will not act as an intermediate connector. |
-| `watch <heID> <txid> <vout>` | Watch a funding output on-chain |
+| `cond <connector> <destClusterID> <receiver> <sats> <timeout>` | Pay someone in another cluster through one connector. Since v0.1.20, routes longer than one hop are refused, and a node will not act as an intermediate connector. |
+| `watch <clusterID> <txid> <vout>` | Watch a funding output on-chain |
 | `quit` | Shut down (Ctrl-C also works) |
 
 **Environment variables:**
