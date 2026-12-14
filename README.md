@@ -120,39 +120,55 @@ node, check the firewall before anything else.
 ## Real use on signet
 
 ```text
-   form cluster   →   group key   →   put money in   →   transact   →   take money out
-   (bootstrap)        (keygen)        (dfund)            (send)         (coopclose)
+   codes + form cluster   →   group key   →   put money in   →   transact   →   take money out
+   (identity, bootstrap)        (keygen)        (dfund)            (send)         (coopclose)
 ```
 
 1. **Get a signet node + funded wallet** — see prerequisite above.
-2. **Form the cluster with `bootstrap`.** Everyone runs one command with the
-   SAME `-peers` list; it exchanges public identity bundles over authenticated
-   connections (no private key ever crosses the wire, no manual file copying)
-   and continues straight into running your node — no separate `run` step:
+2. **Make your member code with `identity`, and share it.** Each member runs
+   `identity` once. It prints one public line, your member code. Send that line
+   to the other members over a channel you trust (chat, phone):
+
+   ```bash
+   coalesce-node identity -dir ./me -addr 1.2.3.4:9000
+   # Your member code: 1.2.3.4:9000@8845-a836-0c08-1a4b-d41e-2502-cd11-dad5
+   ```
+3. **Form the cluster with `bootstrap`.** Everyone runs one command with the
+   SAME list of member-code lines (v0.1.22+). It exchanges public identity
+   bundles over authenticated connections, with no private key crossing the
+   wire and no manual file copying, then continues straight into running your
+   node, with no separate `run` step. Everyone has 20 minutes to start
+   (`-wait` changes it), and nobody has to go first:
 
    ```bash
    export COALESCE_BTC_NET=signet
    export COALESCE_BTC_HOST=localhost:38332
 
    coalesce-node bootstrap -dir ./me -addr 1.2.3.4:9000 \
-     -peers "1.2.3.4:9000,5.6.7.8:9001,9.10.11.12:9002" \
+     -peers "1.2.3.4:9000@8845-…,5.6.7.8:9001@cff3-…,9.10.11.12:9002@1257-…" \
      -wallet mywallet -enforce
    ```
+
+   The coordinator refuses anyone whose key doesn't match their code. Every
+   member refuses a member list that doesn't match its own list and writes
+   nothing. Before `keygen`, compare the printed member codes with the others.
+   Plain addresses without codes are refused unless you add
+   `-skip-member-codes` (testing only: impostors could join).
 
    `-enforce` (self-protection, recommended) is safe to pass now — it
    activates automatically once the cluster is funded. Forgot `-wallet`? Type
    `attach-wallet <name>` at the prompt later — no restart needed.
-3. **Generate the group key** — once everyone is running, any member types
+4. **Generate the group key** — once everyone is running, any member types
    `keygen`. Dealerless: no machine ever holds the full key. Each node
    restarts itself automatically to load its share.
-4. **Fund the channel** — every member independently types `dfund <sats>` with
+5. **Fund the channel** — every member independently types `dfund <sats>` with
    whatever amount THEY want to commit (any value up to their wallet balance).
    Your payout destination defaults to this same wallet; override with
    `dfund <sats> [fee] <address>`. Once every member has run `dfund`, each
    node restarts automatically into the funded channel.
-5. **Transact** — `bal`, `send <peer> <sats>`. Checkpoints finalize
+6. **Transact** — `bal`, `send <peer> <sats>`. Checkpoints finalize
    automatically (`propose` forces one early).
-6. **Take money out** — any member types `coopclose`. Everyone co-signs one
+7. **Take money out** — any member types `coopclose`. Everyone co-signs one
    closing transaction; the full settlement prints before broadcasting, and
    your node reports your final payout once it confirms. The cluster is then
    permanently closed — `bal` shows the final on-chain payouts, further
@@ -164,7 +180,7 @@ node, check the firewall before anything else.
 
 | Method | When | Trade-off |
 |---|---|---|
-| `bootstrap -discover -want <n> [-room <name>]` | You don't know the other members — find strangers via public Nostr relays | Proves key ownership via signed challenge-response, not real-world identity |
+| `bootstrap -discover -want <n> [-room <name>]` | You don't know the other members — find strangers via public Nostr relays | Every member is held to its signed announcement (v0.1.22+); proves key ownership, not real-world identity |
 | `identity` + `assemble` | You want to inspect every bundle yourself, or you're air-gapped | Manual file passing; same no-shared-private-keys property |
 | `init -distributed -hosts ...` | One trusted operator sets up everyone (demos) | That machine transiently holds every member's identity key |
 
@@ -212,8 +228,8 @@ jargon), so these are the only behaviors worth knowing in advance:
 
 | Command | What it does |
 |---|---|
-| `bootstrap` | Set up a cluster over the network and continue straight into running it — no manual file passing, no separate `run` step. `-dir <dir>`; `-addr <host:port>`; `-peers <addr0,addr1,...>` (known members) or `-discover -want <n> [-room <name>]` (find strangers via public Nostr relays); `-quorum <N>`; `-balance <sats>`; `-wallet`/`-enforce`/`-verbose`/`-auto-root-depth`/`-auto-root-fallback` (same as `run`, carried straight through). Every connection is authenticated with a pubkey-pinned challenge-response. Recommended for real, multi-operator setups. |
-| `identity` | Generate your own identity key locally. `-dir <dir>`; `-addr <host:port>` (your advertised address). Manual alternative to `bootstrap` — pairs with `assemble`. |
+| `bootstrap` | Set up a cluster over the network and continue straight into running it, with no manual file passing and no separate `run` step. `-dir <dir>`; `-addr <host:port>`; `-peers <addr@code,...>` (every member's line from `identity`, v0.1.22+; plain addresses need `-skip-member-codes`) or `-discover -want <n> [-room <name>]` (find strangers via public Nostr relays); `-wait <duration>` (how long everyone has to start; default 20m, at most 24h; v0.1.22+); `-quorum <N>`; `-balance <sats>`; `-wallet`/`-enforce`/`-verbose`/`-auto-root-depth`/`-auto-root-fallback` (same as `run`, carried straight through). The coordinator refuses members whose key doesn't match their code, and every member refuses a member list that doesn't match its own. Recommended for real, multi-operator setups. |
+| `identity` | Generate your own identity key locally and print your member code line (`addr@code`) to share before `bootstrap` (v0.1.22+). Running it again in the same folder prints the same line. `-dir <dir>`; `-addr <host:port>` (your advertised address). Also pairs with `assemble` for manual setups. |
 | `assemble` | Assemble a cluster from public identity bundles produced by `identity`. `-dir <dir>`; `-bundles <b0.json,b1.json,...>`; `-quorum <N>` (default: supermajority); `-balance <sats>`. No private key material is ever read or written. |
 | `init` | Generate cluster configs in one step. `-distributed` = shareless; `-hosts`; `-nodes`, `-base-port`, `-balance`. Quicker than `bootstrap`/`identity`+`assemble`, but the operator running it transiently holds every participant's identity private key. |
 | `run` | Run a node. `-config <file>` (required); `-wallet <name>` (enables funding); `-enforce` (self-protection); `-auto-root-depth <N>` (override the automatic-checkpoint threshold; 0 disables it); `-auto-root-fallback <dur>` (override the fallback-proposer timing); `-verbose` (print internal protocol diagnostics). |
